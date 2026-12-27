@@ -1,44 +1,33 @@
-"""Allena la rete sulle cifre scritte a mano, la valuta ed esporta i pesi per la demo web."""
+"""Allena una piccola rete neurale sulle cifre scritte a mano e salva i pesi per la demo web."""
 import json
-from pathlib import Path
 
-import numpy as np
 from sklearn.datasets import load_digits
 from sklearn.model_selection import train_test_split
+from sklearn.neural_network import MLPClassifier
 
-from rete import Rete
+# Ogni immagine è 8x8, cioè 64 numeri da 0 a 16: li porto tra 0 e 1
+cifre = load_digits()
+X = cifre.data / 16
+y = cifre.target
 
+# L'80% serve per allenare la rete, il 20% per controllare se ha imparato
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-def main():
-    cifre = load_digits()
-    X = cifre.data / 16  # i pixel vanno da 0 a 16: li porto tra 0 e 1
-    y = cifre.target
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
-    )
+# Un solo strato nascosto da 32 neuroni
+rete = MLPClassifier(hidden_layer_sizes=(32,), max_iter=1000, random_state=0)
+rete.fit(X_train, y_train)
 
-    rete = Rete()
-    storia = rete.allena(X_train, y_train)
-    print(f"Perdita: {storia[0]:.3f} -> {storia[-1]:.3f}")
+accuratezza = rete.score(X_test, y_test)
+print("Immagini di test:", len(y_test))
+print("Accuratezza:", round(accuratezza * 100, 1), "%")
 
-    previste = rete.prevedi(X_test)
-    accuratezza = (previste == y_test).mean()
-    print(f"Accuratezza su {len(y_test)} immagini mai viste: {accuratezza:.1%}")
-
-    confusione = np.zeros((10, 10), dtype=int)
-    np.add.at(confusione, (y_test, previste), 1)
-    print("\nMatrice di confusione (righe = cifra vera, colonne = cifra prevista)")
-    print(confusione)
-
-    pesi = {n: np.round(getattr(rete, n), 4).tolist() for n in ("W1", "b1", "W2", "b2")}
-    pesi["accuratezza"] = round(float(accuratezza), 4)
-    destinazione = Path(__file__).parent / "web" / "modello.js"
-    destinazione.write_text(
-        "// Generato da allena.py: non modificare a mano.\nconst MODELLO = "
-        + json.dumps(pesi) + ";\nif (typeof module !== 'undefined') module.exports = MODELLO;\n"
-    )
-    print(f"\nPesi salvati in {destinazione}")
-
-
-if __name__ == "__main__":
-    main()
+# Salvo i pesi in un file JavaScript, così la pagina web può usarli
+modello = {
+    "W1": rete.coefs_[0].round(4).tolist(),
+    "b1": rete.intercepts_[0].round(4).tolist(),
+    "W2": rete.coefs_[1].round(4).tolist(),
+    "b2": rete.intercepts_[1].round(4).tolist(),
+    "accuratezza": round(accuratezza, 4),
+}
+with open("web/modello.js", "w") as file:
+    file.write("const MODELLO = " + json.dumps(modello) + ";\n")

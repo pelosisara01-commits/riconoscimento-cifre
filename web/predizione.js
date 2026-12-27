@@ -39,4 +39,3 @@ function preparaImmagine(pixel, lato) {
   return griglia;
 }
 
-if (typeof module !== "undefined") module.exports = { prevedi, preparaImmagine };
